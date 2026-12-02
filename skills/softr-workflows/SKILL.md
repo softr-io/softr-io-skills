@@ -14,7 +14,7 @@ compatibility: >-
   needs a browser on the same machine; otherwise a personal API token from the Softr studio.
 metadata:
   author: softr
-  version: '0.6.3'
+  version: '0.6.4'
   homepage: https://docs.softr.io/softr-cli
   source: https://github.com/softr-io/softr-io-skills/tree/master/skills/softr-workflows
 ---
@@ -79,6 +79,8 @@ Conventions in `softr-workflows.jsonc`:
 - Any string value `"@@/relative/path"` is replaced by that file's content on `push`. The file must be inside the
   workflow directory (symlinks included); the CLI refuses a reference that leads out of it. Every `CUSTOM_CODE` node's
   `inputs.code` is such a reference.
+- `id` is the workflow on the server that `push` writes to. Only one directory pushes to a given `id`: never edit it
+  and never push a copy of the directory. A new workflow starts with `init`.
 - Node ids are readable slugs such as `score`. They must be unique and must not contain `:::`.
 - `$schema` points at `.softr-workflows/schema.json`, which `pull` and `init` write. Editors validate and complete the
   file with it. The service stays the authority: `push` accepts incomplete drafts, `publish` validates everything.
@@ -105,7 +107,7 @@ Conventions in `softr-workflows.jsonc`:
    the last one and creates `actions/score.py` with an empty function. `--after <nodeId>` places it elsewhere,
    `--in-loop <loopId>` inside a loop body. Any type the service runs works: `softr workflows spec --search <text>`
    finds one, `spec <TYPE>` shows the inputs of its newest version with their types, allowed values and defaults. A new
-   node gets every input of its type, set to the default or null; fill the ones it needs. Node types that take integration ids (the Softr Tables triggers and `CALL_API` through `integrationId`, `CUSTOM_CODE` through its `integrations` list) get them from a connected integration: `softr integrations` lists them for the
+   node gets every input of its type, set to the default or null; fill the ones it needs. Node types that take integration ids (the Softr Tables triggers and `CALL_API` through `integrationId`, `CUSTOM_CODE` through its `integrations` list) get them from a connected integration. A type whose `integration` input holds the account with its owner (Gmail send email and create draft from 1.1.0) takes `{ "type": "WORKSPACE", "integrationId": "<id>" }`; a workflow always uses `WORKSPACE`. `softr integrations` lists the ids for the
    workflow's workspace, `--type SLACK` narrows the list. `replace <nodeId> <TYPE>` changes a node's type,
    `remove <nodeId>` deletes it with its paths.
 3. **Write the code and its inputs.** Edit the function in `actions/<id>.js|py` (see
@@ -162,18 +164,37 @@ same schemas, so an editor checks the inputs while you type; `softr workflows sc
 of one node of a type (`--node-version` for an older version). For what a type does, search the docs; the index for
 agents is <https://docs.softr.io/llms.txt>, and every docs page is also served as `.md`.
 
+### Upgrading a node
+
+Publishing refuses a new node on an older version of its type; a node the workflow already had on that version may
+stay. `softr workflows upgrade` moves nodes to the newest version. CUSTOM_CODE goes through its own migrations;
+LOOP_ACTION_GROUP has none and is listed as "No automatic upgrade", to change by hand with `spec`. Every other type
+keeps its inputs as they are; the output lists the inputs the newest version no longer reads, with their
+values (`noLongerRead` in `--json`), and the inputs it newly reads (`added`). Where the newest version takes the
+account in `integration` instead of `integrationId`, `upgrade` moves it there as a workspace account itself (`moved`). When it could not read the older
+version's inputs (`inputsCompared: false`), it lists nothing: check every input of that node. Finish each such node
+before you push:
+
+1. Read what changed in the step's version history on docs.softr.io and in `spec <TYPE>`.
+2. Move the value of each input no longer read into the new input that took over its meaning, if there is one, then
+   remove the old input.
+3. Fill the added inputs the node needs; leave out the ones whose default fits.
+4. Remove only the inputs `upgrade` listed. Keep every other key, also one `spec` does not name: the studio keeps its
+   own state in node inputs.
+5. `push`, then `test` the node and the nodes that read its output.
+
 ## When something goes wrong
 
-| Message or situation                           | What to do                                                                                                                 |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `command not found: softr`, `No token stored`  | The `softr-cli` skill: install the CLI, `softr login`                                                                      |
-| `The server copy changed since your last sync` | Someone edited in the studio. Ask which side wins: `pull --force` or `push --force`                                        |
-| `not backed by test data`                      | Test the referenced node first, then rebuild the token with `placeholder`                                                  |
-| `Code files that do not parse`                 | The file must hold exactly one function; the message names `file:line:col`                                                 |
-| `verify` exits with 1                          | Read the `NOT` sections; fix, push, test, verify again                                                                     |
-| `Nodes on an older version` in any output      | Run `softr workflows upgrade` (or `upgrade <nodeId>`); CUSTOM_CODE moves to the newest version, with its integrations list |
-| `The service would reject publishing`          | A definition problem, not a test problem. Fix the config; `--force` never helps                                            |
-| A node reads something the code needs          | Map it in `inputData`; code has no other input                                                                             |
+| Message or situation                           | What to do                                                                                            |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `command not found: softr`, `No token stored`  | The `softr-cli` skill: install the CLI, `softr login`                                                 |
+| `The server copy changed since your last sync` | Someone edited in the studio. Ask which side wins: `pull --force` or `push --force`                   |
+| `not backed by test data`                      | Test the referenced node first, then rebuild the token with `placeholder`                             |
+| `Code files that do not parse`                 | The file must hold exactly one function; the message names `file:line:col`                            |
+| `verify` exits with 1                          | Read the `NOT` sections; fix, push, test, verify again                                                |
+| `Nodes on an older version` in any output      | Run `softr workflows upgrade` (or `upgrade <nodeId>`), then finish the nodes as in "Upgrading a node" |
+| `The service would reject publishing`          | A definition problem, not a test problem. Fix the config; `--force` never helps                       |
+| A node reads something the code needs          | Map it in `inputData`; code has no other input                                                        |
 
 ## References
 
