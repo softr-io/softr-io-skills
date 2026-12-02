@@ -12,7 +12,7 @@ compatibility: >-
   needs a browser on the same machine; otherwise a personal API token from the Softr studio.
 metadata:
   author: softr
-  version: '0.1.7'
+  version: '0.1.8'
   homepage: https://docs.softr.io/softr-cli
   source: https://github.com/softr-io/softr-io-skills/tree/master/skills/softr-cli
 ---
@@ -65,7 +65,7 @@ softr integrations [--workspace <id>] [--type <TYPE>] # the integrations connect
 
 Commands that need a workspace take `--workspace <id>`; without it they use `SOFTR_WORKSPACE_ID`, else the only or
 the default workspace of the user. An integration's id is what a node input such as `integrationId` or a custom code
-node's `integrations` list takes.
+node's `integrations` list takes; an `integration` input takes it as `{ "type": "WORKSPACE", "integrationId": "<id>" }`.
 
 ## Project folder
 
